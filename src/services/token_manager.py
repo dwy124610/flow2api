@@ -756,6 +756,14 @@ class TokenManager:
         if not token:
             return None
 
+        # Flow frontend sessions use the validated Google Cookie jar as their
+        # credential. The static frontend AT is not a bearer token that can be
+        # checked through the legacy credits endpoint. Keep the account usable
+        # and let the real Flow RPC validate the cookie during generation.
+        if self._is_frontend_session_at(token) and str(token.google_cookies or "").strip():
+            self._mark_at_valid(token.id)
+            return token
+
         needs_refresh = self._should_refresh_at(token)
         if not needs_refresh and self._has_recent_at_validation(token.id):
             # 刚校验通过的登录态直接复用，避免每个请求都打上游。
@@ -1222,7 +1230,9 @@ class TokenManager:
                 if proxy_manager is not None:
                     proxy_url = await proxy_manager.get_request_proxy_url()
             result = await protocol_loginer.login(
-                token.google_cookies, proxy=proxy_url or None,
+                token.google_cookies,
+                proxy=proxy_url or None,
+                email=(token.login_account or token.email or None),
             )
             if not result.get("success"):
                 raise RuntimeError(str(result.get("error") or "Flow Cookie 刷新失败"))

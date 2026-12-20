@@ -5,6 +5,7 @@ import asyncio
 import hashlib
 import time
 import mimetypes
+import json
 from pathlib import Path
 from typing import Optional, Dict, Any
 from datetime import datetime, timedelta
@@ -312,7 +313,7 @@ class FileCache:
 
         return message
 
-    async def download_and_cache(self, url: str, media_type: str) -> str:
+    async def download_and_cache(self, url: str, media_type: str, cookie_storage: Optional[str] = None) -> str:
         """
         Download file from URL and cache it locally
 
@@ -347,6 +348,37 @@ class FileCache:
 
                 # Download file
                 debug_logger.log_info(f"Downloading file from: {url}")
+
+                # New Flow media URLs are protected by browser-bound cookies and
+                # may return 403 to curl even with the same User-Agent. Use a
+                # short-lived Playwright context when the generation token
+                # supplied its Flow cookie storage.
+                if cookie_storage and url.startswith("https://lh3.googleusercontent.com/"):
+                    try:
+                        from playwright.async_api import async_playwright
+                        raw_cookies = json.loads(cookie_storage) if isinstance(cookie_storage, str) else cookie_storage
+                        cookies = []
+                        for item in raw_cookies or []:
+                            if not isinstance(item, dict) or not item.get("name"):
+                                continue
+                            cookie = {k: item[k] for k in ("name", "value", "domain", "path", "expires", "httpOnly", "secure", "sameSite") if k in item}
+                            if cookie.get("expires") is not None and float(cookie["expires"]) <= 0:
+                                cookie.pop("expires", None)
+                            cookies.append(cookie)
+                        async with async_playwright() as playwright:
+                            browser = await playwright.chromium.launch(headless=True, args=["--no-sandbox", "--disable-dev-shm-usage"])
+                            context = await browser.new_context(user_agent=(self._get_request_fingerprint() or {}).get("user_agent") or "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.0.0 Safari/537.36")
+                            await context.add_cookies(cookies)
+                            response = await context.request.get(url, headers={"Referer": "https://flow.google.com/", "Accept": "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8"}, timeout=60000)
+                            content = await response.body()
+                            await browser.close()
+                            if response.status == 200 and content:
+                                await asyncio.to_thread(self._write_cached_content, file_path, content)
+                                debug_logger.log_info(f"File cached (Playwright Flow media): {filename} ({len(content)} bytes)")
+                                return filename
+                            debug_logger.log_warning(f"Playwright Flow media download failed with HTTP {response.status}")
+                    except Exception as e:
+                        debug_logger.log_warning(f"Playwright Flow media download failed: {str(e)}")
 
                 fingerprint = self._get_request_fingerprint()
                 proxy_url = await self._resolve_download_proxy(

@@ -2865,7 +2865,7 @@ class GenerationHandler:
                     yield self._create_stream_chunk("正在缓存 1K 图片文件...\n")
                 try:
                     cached_filename = await self.file_cache.download_and_cache(
-                        image_url, "image"
+                        image_url, "image", getattr(token, "google_cookies", None)
                     )
                     local_url = (
                         f"{self._get_base_url(response_state)}/tmp/{cached_filename}"

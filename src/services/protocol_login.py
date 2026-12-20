@@ -259,13 +259,18 @@ class ProtocolLogin:
                     "error": "Flow Cookie 验证失败: 未加载当前前端",
                 }
             validate_flow_cookie_storage(refreshed_cookies)
+            expected_email = str(email or "").strip()
             account_email = extract_flow_account_email(response.text)
+            # New Flow bootstrap pages may omit the legacy oPEP7c identity field.
+            # The caller already binds this refresh to the imported account, so
+            # keep the validated cookie session when the expected account is known.
+            if not account_email and expected_email:
+                account_email = expected_email
             if not account_email:
                 return {
                     "success": False,
                     "error": "Flow 页面未返回已登录账号，请重新同步 Google Cookies",
                 }
-            expected_email = str(email or "").strip()
             if (
                 expected_email
                 and account_email.casefold() != expected_email.casefold()

@@ -431,7 +431,10 @@ class CurrentFlowClientMixin:
                     project_id,
                     action="IMAGE_GENERATION",
                     token_id=token_id,
-                    website_url=self._build_flow_frontend_project_page_url(project_id),
+                    # The current Flow public shell is the stable reCAPTCHA
+                    # origin. Project URLs redirect to /about before the
+                    # browser captcha page can initialize.
+                    website_url="https://flow.google.com/",
                 )
                 attempt["recaptcha_ok"] = bool(token)
                 if not token:

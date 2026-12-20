@@ -8,7 +8,6 @@ export DISPLAY="${DISPLAY_VALUE}"
 resolve_browser_path() {
 python - <<'PY'
 from playwright.sync_api import sync_playwright
-
 with sync_playwright() as p:
     print(p.chromium.executable_path or "")
 PY
@@ -44,6 +43,10 @@ if [ "${ALLOW_DOCKER_HEADED_CAPTCHA:-true}" = "true" ] || [ "${ALLOW_DOCKER_HEAD
 
     echo "[entrypoint] starting Fluxbox on DISPLAY=${DISPLAY}"
     fluxbox >/tmp/fluxbox.log 2>&1 &
+
+    echo "[entrypoint] starting server-only noVNC display"
+    x11vnc -display "${DISPLAY}" -rfbport 5900 -localhost -nopw -forever -shared -noxdamage >/tmp/x11vnc.log 2>&1 &
+    websockify --web=/usr/share/novnc 0.0.0.0:6080 127.0.0.1:5900 >/tmp/novnc.log 2>&1 &
 fi
 
 echo "[entrypoint] starting flow2api (headed browser mode)"

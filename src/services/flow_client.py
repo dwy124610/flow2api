@@ -5364,8 +5364,11 @@ class _FlowClientBase(FlowFrontendMixin):
                 from .browser_captcha import BrowserCaptchaService
 
                 service = await BrowserCaptchaService.get_instance(self.db)
+                # The shared headed browser can obtain a reCAPTCHA token without
+                # binding its temporary tab to the account token. The Flow RPC
+                # still sends the account's validated Google Cookie jar.
                 token, browser_id, fingerprint = await service.get_token(
-                    project_id, action, token_id=token_id
+                    project_id, action, token_id=None
                 )
                 if token and action == "CHAT_GENERATION" and not self._extract_browser_captcha_session_id(
                     browser_id
