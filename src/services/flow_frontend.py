@@ -488,8 +488,21 @@ class FlowFrontendMixin:
     @classmethod
     def _find_flow_content_url(cls, value: Any, media_kind: str) -> str:
         if isinstance(value, str):
+            candidate = value.strip()
+            if not candidate.startswith("https://"):
+                return ""
             marker = f"/{media_kind}/"
-            return value if value.startswith("https://") and marker in value else ""
+            # Legacy Flow media URLs contain /image/ or /video/. The current
+            # media service can return protected lh3.googleusercontent.com
+            # URLs without that path segment, so keep those URLs as well.
+            if marker in candidate:
+                return candidate
+            if media_kind == "image" and (
+                "lh3.googleusercontent.com" in candidate
+                or "googleusercontent.com" in candidate
+            ):
+                return candidate
+            return ""
         if isinstance(value, list):
             for item in value:
                 url = cls._find_flow_content_url(item, media_kind)
